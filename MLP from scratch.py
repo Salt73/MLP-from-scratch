@@ -19,18 +19,25 @@ data = pd.read_excel('Dry_Bean_Dataset.xlsx')
 class_mapping = {'BOMBAY': 0, 'CALI': 1, 'SIRA': 2}
 data['Class'] = data['Class'].map(class_mapping)
 
-# Shuffle the data
-data = data.sample(frac=1, random_state=42).reset_index(drop=True)
+# Stratified train/test split (30 train / 20 test per bean class)
+train_parts, test_parts = [], []
+for cls_id in sorted(class_mapping.values()):
+    cls_df = data[data['Class'] == cls_id].sample(frac=1, random_state=seed_value).reset_index(drop=True)
+    split_idx = min(30, int(len(cls_df) * 0.6))
+    train_parts.append(cls_df.iloc[:split_idx])
+    test_parts.append(cls_df.iloc[split_idx:])
 
-# Split data into train and test sets
-X_train = pd.concat([data.iloc[0:30, :-1], data.iloc[50:80, :-1], data.iloc[100:130, :-1]])
-y_train = pd.concat([data.iloc[:30, -1], data.iloc[50:80, -1], data.iloc[100:130, -1]])
-X_test = pd.concat([data.iloc[30:50, :-1], data.iloc[80:100, :-1], data.iloc[130:, :-1]])
-y_test = pd.concat([data.iloc[30:50, -1], data.iloc[80:100, -1], data.iloc[130:, -1]])
+train_df = pd.concat(train_parts, ignore_index=True).sample(frac=1, random_state=seed_value).reset_index(drop=True)
+test_df = pd.concat(test_parts, ignore_index=True).sample(frac=1, random_state=seed_value).reset_index(drop=True)
 
-# Normalize input data
-X_train = (X_train - X_train.mean()) / X_train.std()
-X_test = (X_test - X_train.mean()) / X_train.std()
+X_train_raw, y_train = train_df.iloc[:, :-1], train_df.iloc[:, -1].astype(int)
+X_test_raw, y_test = test_df.iloc[:, :-1], test_df.iloc[:, -1].astype(int)
+
+# Normalize both splits using ONLY training-set statistics (prevents data leakage & bug)
+train_mean = X_train_raw.mean()
+train_std = X_train_raw.std().replace(0, 1.0)
+X_train = (X_train_raw - train_mean) / train_std
+X_test = (X_test_raw - train_mean) / train_std
 
 # Convert labels to numpy arrays
 y_train_encoded = np.eye(len(class_mapping))[y_train]
